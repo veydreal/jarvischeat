@@ -16,6 +16,7 @@ let oldestMsgTime = null;
 let isLoadingMore = false;
 let groupMemberIds = new Set();
 let selectedStatusEmoji = '';
+let pendingAvatarUrl = '';
 
 const EMOJIS = ['😀','😂','😍','🥰','😎','🤔','😅','😭','🤣','😊',
   '👍','👋','🙏','❤️','🔥','✨','🎉','👏','💪','🤝',
@@ -26,11 +27,18 @@ const STATUS_EMOJIS = ['😊','💼','🎵','📚','🏃','🌙','✈️','🏠'
 
 /* ── UTILS ── */
 function colorFor(s) {
-  const colors = ['#1DB954','#e67e22','#9b59b6','#2980b9','#e74c3c','#16a085','#d35400','#e91e63','#00897b','#f57c00'];
+  const colors = ['#6D5DF6','#FF6B6B','#1B9AAA','#F7B801','#A855F7','#0EA5E9','#F97316','#EC4899','#14B8A6','#334155'];
   let h = 0; for (const c of s) h = (c.charCodeAt(0) + h * 37) & 0x7fffffff;
   return colors[h % colors.length];
 }
 function initials(n) { return n.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2); }
+function avatarInner(name, url) {
+  return url ? `<img src="${escAttr(url)}" alt="">` : initials(name || '?');
+}
+function setAvatar(el, name, color, url) {
+  el.innerHTML = avatarInner(name, url);
+  el.style.background = url ? '#111827' : (color || colorFor(name || '?'));
+}
 function timeStr(ts) {
   const d = new Date(ts), now = new Date();
   const diff = now - d;
@@ -126,11 +134,12 @@ function startApp(user) {
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('app').style.display = 'flex';
   const av = document.getElementById('myAvatarBtn');
-  av.textContent = initials(user.displayName || user.username);
-  av.style.background = user.avatarColor || colorFor(user.username);
+  setAvatar(av, user.displayName || user.username, user.avatarColor, user.avatarUrl);
+  document.getElementById('adminTabButton').style.display = user.role === 'admin' ? 'flex' : 'none';
   initSocket();
   loadChats();
   loadStatuses();
+  if (user.role === 'admin') loadAdminDashboard();
   buildEmojiPicker();
 }
 
@@ -203,16 +212,19 @@ function renderChatList(list) {
 function chatItemHTML(c) {
   const color = c.display_color || colorFor(c.display_name || c.name || '?');
   const name = c.display_name || c.name || 'Bilinmiyor';
+  const avatarUrl = c.display_avatar_url || '';
   const active = c.id === currentChatId ? ' active' : '';
   const onlineDot = (!c.is_group && c.is_online) ? '<span class="online-dot"></span>' : '';
   const groupBadge = c.is_group ? `<span class="group-badge"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>` : '';
+  const announceBadge = c.type === 'announcement' ? `<span class="announce-badge">JARVIS</span>` : '';
+  const blockBadge = c.blocked_by_me || c.has_blocked_me ? `<span class="block-mini">Engelli</span>` : '';
   const unread = c.unread_count > 0 ? `<span class="unread-badge">${c.unread_count}</span>` : '';
   const preview = c.last_message ? (c.last_message.length > 36 ? c.last_message.slice(0, 36) + '…' : c.last_message) : '';
   return `<div class="chat-item${active}" onclick="openChat('${c.id}')" data-chat-id="${c.id}">
-    <div class="av" style="background:${color}">${initials(name)}${onlineDot}${groupBadge}</div>
+    <div class="av" style="background:${avatarUrl ? '#111827' : color}">${avatarInner(name, avatarUrl)}${onlineDot}${groupBadge}</div>
     <div class="ci">
       <div class="ci-top">
-        <div class="ci-name">${escHtml(name)}</div>
+        <div class="ci-name">${escHtml(name)} ${announceBadge} ${blockBadge}</div>
         <div class="ci-time${c.unread_count ? ' has-unread' : ''}">${c.last_message_at ? timeStr(c.last_message_at) : ''}</div>
       </div>
       <div class="ci-bottom">
@@ -258,6 +270,9 @@ async function openChat(chatId) {
   document.getElementById('replyBar').style.display = 'none';
   document.getElementById('chatPlaceholder').style.display = 'none';
   document.getElementById('activeChat').style.display = 'flex';
+  if (window.matchMedia('(max-width:680px)').matches) {
+    document.getElementById('sidebar').classList.add('hidden');
+  }
   document.getElementById('messagesList').innerHTML = '';
   document.getElementById('typingIndicator').style.display = 'none';
   document.getElementById('loadMoreBtn').style.display = 'none';
@@ -279,18 +294,29 @@ function renderChatHeader(chat) {
     name = chat.name;
     color = chat.avatar_color || colorFor(name);
     status = `${chat.members?.length || 0} üye`;
+    if (chat.type === 'announcement') status = currentUser.role === 'admin' ? 'JARVIS duyuru kanalı · admin yazabilir' : 'JARVIS duyuru kanalı · sadece admin yazabilir';
   } else {
     const other = chat.members?.find(m => m.id !== currentUser.id);
     name = other?.display_name || other?.username || 'Kullanıcı';
     color = other?.avatar_color || colorFor(name);
-    status = other?.is_online ? 'Çevrimiçi' : other?.last_seen ? 'Son görülme: ' + timeStr(other.last_seen) : '';
+    status = other?.blocked_by_me ? 'Engelledin' : other?.has_blocked_me ? 'Bu kişi seni engelledi' : other?.is_online ? 'Çevrimiçi' : other?.last_seen ? 'Son görülme: ' + timeStr(other.last_seen) : '';
   }
   const av = document.getElementById('chatAv');
-  av.textContent = initials(name); av.style.background = color;
+  const other = chat.members?.find(m => m.id !== currentUser.id);
+  setAvatar(av, name, color, isGroup ? '' : other?.avatar_url);
   document.getElementById('chatName').textContent = name;
   const statusEl = document.getElementById('chatStatus');
   statusEl.textContent = status;
   statusEl.className = 'chat-header-status' + (status === 'Çevrimiçi' ? '' : ' offline');
+  const blocked = !isGroup && (other?.blocked_by_me || other?.has_blocked_me);
+  const inputArea = document.querySelector('.input-area');
+  const msgInput = document.getElementById('msgInput');
+  const blockBtn = document.getElementById('blockBtn');
+  const announcementLocked = chat.type === 'announcement' && currentUser.role !== 'admin';
+  inputArea.classList.toggle('locked', !!blocked || announcementLocked);
+  msgInput.disabled = !!blocked || announcementLocked;
+  msgInput.placeholder = blocked ? 'Bu sohbet engelleme nedeniyle kapalı' : announcementLocked ? 'Bu JARVIS kanalına sadece admin yazabilir' : 'Mesaj yaz...';
+  blockBtn.style.display = isGroup ? 'none' : 'flex';
 }
 
 /* ══════════════════════════════════
@@ -428,7 +454,7 @@ function markMessagesRead() {
 
 function scrollToMsg(msgId) {
   const el = document.querySelector(`[data-msg-id="${msgId}"]`);
-  if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.background = 'rgba(29,185,84,.12)'; setTimeout(() => el.style.background = '', 1500); }
+  if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.background = 'rgba(109,93,246,.14)'; setTimeout(() => el.style.background = '', 1500); }
 }
 
 function updateUserOnline(userId, online, lastSeen) {
@@ -446,9 +472,12 @@ function updateUserOnline(userId, online, lastSeen) {
 function sendMessage() {
   const inp = document.getElementById('msgInput');
   const text = inp.value.trim();
+  if (inp.disabled) return;
   if (!text || !currentChatId) return;
   const tempId = 'tmp_' + Date.now();
-  socket.emit('message:send', { chatId: currentChatId, text, replyToId: replyTarget?.id || null, tempId });
+  socket.emit('message:send', { chatId: currentChatId, text, replyToId: replyTarget?.id || null, tempId }, (ack) => {
+    if (ack?.error) showToast(ack.error);
+  });
   inp.value = ''; inp.style.height = '';
   cancelReply();
   socket.emit('typing:stop', { chatId: currentChatId });
@@ -551,7 +580,9 @@ async function uploadFile(input) {
     const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token() }, body: fd });
     const data = await res.json();
     if (data.url) {
-      socket.emit('message:send', { chatId: currentChatId, text: data.name, mediaUrl: data.url, mediaType: data.type });
+      socket.emit('message:send', { chatId: currentChatId, text: data.name, mediaUrl: data.url, mediaType: data.type }, (ack) => {
+        if (ack?.error) showToast(ack.error);
+      });
       showToast('Dosya gönderildi');
     }
   } catch { showToast('Yükleme başarısız'); }
@@ -582,9 +613,9 @@ function searchUsers(q) {
       if (!users.length) { el.innerHTML = '<div style="padding:12px 14px;font-size:13px;color:var(--text2);">Kullanıcı bulunamadı</div>'; el.style.display = 'block'; return; }
       el.innerHTML = users.map(u => `
         <div class="search-result-item" onclick="startChatWith('${u.id}')">
-          <div class="av-sm" style="background:${u.avatar_color || colorFor(u.username)}">${initials(u.display_name)}</div>
+          <div class="av-sm" style="background:${u.avatar_url ? '#111827' : (u.avatar_color || colorFor(u.username))}">${avatarInner(u.display_name, u.avatar_url)}</div>
           <div><div style="font-size:14px;font-weight:600">${escHtml(u.display_name)}</div><div style="font-size:12px;color:var(--text2)">@${u.username}</div></div>
-          ${u.is_online ? '<span style="margin-left:auto;width:8px;height:8px;background:#4CAF50;border-radius:50%;display:block;"></span>' : ''}
+          ${u.is_online ? '<span style="margin-left:auto;width:8px;height:8px;background:var(--accent);border-radius:50%;display:block;"></span>' : ''}
         </div>`).join('');
       el.style.display = 'block';
     } catch {}
@@ -624,7 +655,7 @@ function searchForNewChat(q) {
       const users = await apiFetch(`/api/auth/search?q=${encodeURIComponent(q)}`);
       document.getElementById('newChatResults').innerHTML = users.length
         ? users.map(u => `<div class="result-item" onclick="startChatFromModal('${u.id}')">
-            <div class="av-sm" style="background:${u.avatar_color || colorFor(u.username)}">${initials(u.display_name)}</div>
+            <div class="av-sm" style="background:${u.avatar_url ? '#111827' : (u.avatar_color || colorFor(u.username))}">${avatarInner(u.display_name, u.avatar_url)}</div>
             <div class="result-info"><div class="ri-name">${escHtml(u.display_name)}</div><div class="ri-user">@${u.username}</div></div>
           </div>`).join('')
         : '<div style="padding:12px;color:var(--text2);font-size:13px;">Kullanıcı bulunamadı</div>';
@@ -662,7 +693,7 @@ function searchGroupMembers(q) {
       const users = await apiFetch(`/api/auth/search?q=${encodeURIComponent(q)}`);
       document.getElementById('groupMemberResults').innerHTML = users.map(u => `
         <div class="result-item" onclick="addGroupMember('${u.id}','${escAttr(u.display_name)}')">
-          <div class="av-sm" style="background:${u.avatar_color || colorFor(u.username)}">${initials(u.display_name)}</div>
+          <div class="av-sm" style="background:${u.avatar_url ? '#111827' : (u.avatar_color || colorFor(u.username))}">${avatarInner(u.display_name, u.avatar_url)}</div>
           <div class="result-info"><div class="ri-name">${escHtml(u.display_name)}</div><div class="ri-user">@${u.username}</div></div>
         </div>`).join('');
     } catch {}
@@ -697,22 +728,45 @@ function createGroup() {
    DURUM
 ══════════════════════════════════ */
 async function loadStatuses() {
-  // Gerçek arkadaş listesinden durum verisi
   try {
-    const users = chats.filter(c => !c.is_group && c.other_user_id).slice(0, 10).map(c => ({
-      id: c.other_user_id, name: c.display_name, color: c.display_color, is_online: c.is_online
-    }));
+    const statuses = await apiFetch('/api/statuses');
     const el = document.getElementById('statusList');
-    if (!users.length) { el.innerHTML = '<p style="color:var(--text2);font-size:13px;">Henüz kontakt yok</p>'; return; }
-    el.innerHTML = users.map(u => `
-      <div class="status-item" onclick="showToast('${escAttr(u.name)} durumu görüntülendi')">
-        <div class="status-ring-wrap ${u.is_online ? 'unseen' : 'seen'}">
-          <div class="status-ring-av" style="background:${u.color || colorFor(u.name)}">${initials(u.name)}</div>
+    if (!statuses.length) { el.innerHTML = '<p style="color:var(--text2);font-size:13px;">Henüz durum yok</p>'; return; }
+    el.innerHTML = statuses.map(s => {
+      const name = s.display_name || s.username;
+      const isMine = s.user_id === currentUser.id;
+      return `
+      <div class="status-item" onclick="openStatusViewer('${s.id}')">
+        <div class="status-ring-wrap ${s.seen || isMine ? 'seen' : 'unseen'}">
+          <div class="status-ring-av" style="background:${s.avatar_url ? '#111827' : (s.avatar_color || colorFor(name))}">${avatarInner(name, s.avatar_url)}</div>
         </div>
-        <div class="status-sname">${escHtml(u.name.split(' ')[0])}</div>
-        <div class="status-stime">${u.is_online ? 'Çevrimiçi' : 'Bugün'}</div>
-      </div>`).join('');
+        <div class="status-sname">${escHtml(isMine ? 'Sen' : name.split(' ')[0])}</div>
+        <div class="status-stime">${timeStr(s.created_at)}</div>
+      </div>`; }).join('');
   } catch {}
+}
+
+async function openStatusViewer(statusId) {
+  try {
+    const statuses = await apiFetch('/api/statuses');
+    const status = statuses.find(s => s.id === statusId);
+    if (!status) return;
+    await apiFetch(`/api/statuses/${statusId}/view`, { method: 'POST' }).catch(() => {});
+    let views = [];
+    if (status.user_id === currentUser.id) {
+      views = await apiFetch(`/api/statuses/${statusId}/views`).catch(() => []);
+    }
+    const name = status.user_id === currentUser.id ? 'Sen' : status.display_name;
+    document.getElementById('statusViewerBody').innerHTML = `
+      <div class="status-big">${status.emoji || '•'}</div>
+      <h2>${escHtml(name)}</h2>
+      <p>${escHtml(status.text || '')}</p>
+      <span>${new Date(status.created_at).toLocaleString('tr-TR')}</span>
+      ${status.user_id === currentUser.id ? `<div class="status-views"><strong>Görüntüleyenler (${views.length})</strong>${views.map(v => `<div>${escHtml(v.display_name)} · ${timeStr(v.viewed_at)}</div>`).join('') || '<div>Henüz görüntüleyen yok</div>'}</div>` : ''}
+    `;
+    showModal('statusViewerModal');
+    loadStatuses();
+  } catch (err) { showToast(err.message); }
 }
 
 function updateStatus() {
@@ -735,6 +789,7 @@ function submitStatus() {
   socket.emit('status:update', { text, emoji: selectedStatusEmoji });
   document.getElementById('myStatusText').textContent = (selectedStatusEmoji ? selectedStatusEmoji + ' ' : '') + (text || '');
   closeModal();
+  setTimeout(loadStatuses, 300);
   showToast('Durum güncellendi!');
 }
 
@@ -742,22 +797,39 @@ function submitStatus() {
    PROFİL
 ══════════════════════════════════ */
 function openProfile() {
+  pendingAvatarUrl = currentUser.avatarUrl || '';
   document.getElementById('profileDisplayName').value = currentUser.displayName || '';
   document.getElementById('profileBio').value = currentUser.bio || '';
+  document.getElementById('profileAvatarColor').value = currentUser.avatarColor || '#6D5DF6';
   const av = document.getElementById('profileAvatarLarge');
-  av.textContent = initials(currentUser.displayName || currentUser.username);
-  av.style.background = currentUser.avatarColor || colorFor(currentUser.username);
+  setAvatar(av, currentUser.displayName || currentUser.username, currentUser.avatarColor, pendingAvatarUrl);
   showModal('profileModal');
+}
+
+async function uploadAvatar(input) {
+  const file = input.files[0]; if (!file) return;
+  const fd = new FormData(); fd.append('file', file);
+  showToast('Profil resmi yükleniyor...');
+  try {
+    const res = await fetch('/api/upload/avatar', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token() }, body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Yükleme başarısız');
+    pendingAvatarUrl = data.url;
+    setAvatar(document.getElementById('profileAvatarLarge'), document.getElementById('profileDisplayName').value || currentUser.username, document.getElementById('profileAvatarColor').value, pendingAvatarUrl);
+    showToast('Profil resmi hazır');
+  } catch (err) { showToast(err.message); }
+  input.value = '';
 }
 
 async function saveProfile() {
   const displayName = document.getElementById('profileDisplayName').value.trim();
   const bio = document.getElementById('profileBio').value.trim();
+  const avatarColor = document.getElementById('profileAvatarColor').value;
   try {
-    await apiFetch('/api/auth/profile', { method: 'PUT', body: JSON.stringify({ displayName, bio }) });
-    currentUser.displayName = displayName; currentUser.bio = bio;
+    const res = await apiFetch('/api/auth/profile', { method: 'PUT', body: JSON.stringify({ displayName, bio, avatarUrl: pendingAvatarUrl, avatarColor }) });
+    currentUser = res.user;
     localStorage.setItem('user', JSON.stringify(currentUser));
-    document.getElementById('myAvatarBtn').textContent = initials(displayName || currentUser.username);
+    setAvatar(document.getElementById('myAvatarBtn'), currentUser.displayName || currentUser.username, currentUser.avatarColor, currentUser.avatarUrl);
     closeModal(); showToast('Profil güncellendi');
   } catch (err) { showToast(err.message); }
 }
@@ -801,8 +873,64 @@ function openChatInfo() {
     showToast('Üyeler: ' + names);
   } else {
     const other = currentChatData.members?.find(m => m.id !== currentUser.id);
-    showToast(other?.display_name + ' | @' + other?.username);
+    showToast(other?.display_name + ' | @' + other?.username + (other?.bio ? ' · ' + other.bio : ''));
   }
+}
+
+async function toggleBlockCurrentChat() {
+  document.getElementById('chatCtxMenu').style.display = 'none';
+  if (!currentChatData || currentChatData.is_group) return;
+  const other = currentChatData.members?.find(m => m.id !== currentUser.id);
+  if (!other) return;
+  try {
+    if (other.blocked_by_me) {
+      await apiFetch(`/api/auth/block/${other.id}`, { method: 'DELETE' });
+      showToast('Engel kaldırıldı');
+    } else {
+      await apiFetch(`/api/auth/block/${other.id}`, { method: 'POST' });
+      showToast('Kullanıcı engellendi');
+    }
+    currentChatData = await apiFetch(`/api/chats/${currentChatId}`);
+    renderChatHeader(currentChatData);
+    loadChats();
+  } catch (err) { showToast(err.message); }
+}
+
+async function loadAdminDashboard() {
+  if (currentUser?.role !== 'admin') return;
+  try {
+    const data = await apiFetch('/api/admin/dashboard');
+    document.getElementById('adminStats').innerHTML = `
+      <div><strong>${data.stats.users}</strong><span>Kullanıcı</span></div>
+      <div><strong>${data.stats.online}</strong><span>Online</span></div>
+      <div><strong>${data.stats.chats}</strong><span>Sohbet</span></div>
+      <div><strong>${data.stats.messages}</strong><span>Mesaj</span></div>
+    `;
+    document.getElementById('adminUsers').innerHTML = data.users.map(u => `
+      <div class="admin-user">
+        <div class="av-sm" style="background:${u.avatar_url ? '#111827' : (u.avatar_color || colorFor(u.username))}">${avatarInner(u.display_name, u.avatar_url)}</div>
+        <div><strong>${escHtml(u.display_name)}</strong><span>@${u.username} · ${u.role}</span></div>
+        <button class="mini-btn" onclick="setUserRole('${u.id}','${u.role === 'admin' ? 'user' : 'admin'}')">${u.role === 'admin' ? 'User yap' : 'Admin yap'}</button>
+      </div>`).join('');
+  } catch (err) { showToast(err.message); }
+}
+
+async function sendAnnouncement() {
+  const input = document.getElementById('announcementInput');
+  const text = input.value.trim();
+  if (!text) return showToast('Duyuru metni yaz');
+  try {
+    const res = await apiFetch('/api/admin/announcement', { method: 'POST', body: JSON.stringify({ text }) });
+    input.value = '';
+    await loadChats();
+    openChat(res.chatId);
+    showToast('JARVIS duyurusu yayınlandı');
+  } catch (err) { showToast(err.message); }
+}
+
+async function setUserRole(userId, role) {
+  await apiFetch(`/api/admin/users/${userId}/role`, { method: 'POST', body: JSON.stringify({ role }) });
+  loadAdminDashboard();
 }
 
 /* ══════════════════════════════════
@@ -815,7 +943,7 @@ function showModal(id) {
 
 function closeModal() {
   document.getElementById('modalOverlay').style.display = 'none';
-  ['newChatModal','createGroupModal','statusModal','profileModal'].forEach(id => {
+  ['newChatModal','createGroupModal','statusModal','profileModal','statusViewerModal'].forEach(id => {
     document.getElementById(id).style.display = 'none';
   });
 }
@@ -830,6 +958,7 @@ function switchTab(tab, btn) {
   const content = document.getElementById('tab-' + tab);
   if (content) content.classList.add('active');
   if (tab === 'status') loadStatuses();
+  if (tab === 'admin') loadAdminDashboard();
 }
 
 /* ══════════════════════════════════

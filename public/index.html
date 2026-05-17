@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sohbet</title>
+<title>JARVIS</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css">
@@ -17,8 +17,8 @@
       <div class="auth-logo-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </div>
-      <h1>Sohbet</h1>
-      <p>Seninle her yerde</p>
+      <h1>JARVIS</h1>
+      <p>Kişisel sohbet alanın</p>
     </div>
     <div class="auth-tabs">
       <button class="auth-tab active" onclick="showTab('login')">Giriş Yap</button>
@@ -62,7 +62,7 @@
     <div class="sidebar-header">
       <div class="brand">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        Sohbet
+        JARVIS
       </div>
       <div class="header-actions">
         <button class="icon-btn" onclick="openNewChat()" title="Yeni sohbet">
@@ -90,6 +90,10 @@
       <button class="stab" data-tab="calls" onclick="switchTab('calls',this)">
         <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.62 3.38 2 2 0 0 1 3.6 1.2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.12 6.12l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         Aramalar
+      </button>
+      <button class="stab admin-only" id="adminTabButton" data-tab="admin" onclick="switchTab('admin',this)" style="display:none">
+        <svg viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-5"/></svg>
+        Admin
       </button>
     </div>
 
@@ -157,6 +161,21 @@
         </div>
       </div>
     </div>
+
+    <!-- ADMIN -->
+    <div id="tab-admin" class="tab-content">
+      <div class="admin-panel">
+        <div class="section-label">Admin Dashboard</div>
+        <div class="admin-stats" id="adminStats"></div>
+        <div class="form-group">
+          <label>JARVIS duyurusu</label>
+          <textarea id="announcementInput" rows="4" placeholder="Sadece adminin yazabildiği JARVIS kanalına duyuru yaz..."></textarea>
+        </div>
+        <button class="btn-primary" onclick="sendAnnouncement()">Duyuruyu Yayınla</button>
+        <div class="section-label">Kullanıcılar</div>
+        <div id="adminUsers" class="admin-users"></div>
+      </div>
+    </div>
   </div>
 
   <!-- SAĞ: CHAT ALANI -->
@@ -185,6 +204,9 @@
           </button>
           <button class="icon-btn" onclick="openChatInfo()" title="Kişi bilgisi">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </button>
+          <button class="icon-btn" id="blockBtn" onclick="toggleBlockCurrentChat()" title="Engelle">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
           </button>
           <button class="icon-btn" onclick="openChatMenu(event)" title="Daha fazla">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
@@ -309,9 +331,15 @@
   </div>
   <div class="modal-body">
     <div class="profile-avatar" id="profileAvatarLarge"></div>
+    <input type="file" id="profileAvatarInput" accept="image/*" style="display:none" onchange="uploadAvatar(this)">
+    <button class="btn-secondary" onclick="document.getElementById('profileAvatarInput').click()">Profil Resmi Seç</button>
     <div class="form-group">
       <label>Görünen ad</label>
       <input type="text" id="profileDisplayName">
+    </div>
+    <div class="form-group">
+      <label>Avatar rengi</label>
+      <input type="color" id="profileAvatarColor" value="#6D5DF6">
     </div>
     <div class="form-group">
       <label>Biyografi</label>
@@ -319,6 +347,19 @@
     </div>
     <button class="btn-primary" onclick="saveProfile()">Kaydet</button>
     <button class="btn-danger" onclick="logout()" style="margin-top:8px">Çıkış Yap</button>
+  </div>
+</div>
+
+<!-- Durum Görüntüle Modal -->
+<div class="modal" id="statusViewerModal" style="display:none">
+  <div class="modal-header">
+    <h3>Durum</h3>
+    <button class="icon-btn" onclick="closeModal()">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="status-viewer" id="statusViewerBody"></div>
   </div>
 </div>
 
@@ -345,6 +386,9 @@
   </div>
   <div class="ctx-item" onclick="searchInChat()">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Sohbette Ara
+  </div>
+  <div class="ctx-item" onclick="toggleBlockCurrentChat()">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>Engelle / Kaldır
   </div>
   <div class="ctx-item ctx-danger" onclick="deleteChat()">
     <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Sohbeti Sil

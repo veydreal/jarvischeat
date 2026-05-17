@@ -7,19 +7,25 @@ router.get('/', auth, (req, res) => {
   const chats = db.prepare(`
     SELECT
       c.id, c.name, c.is_group, c.avatar_color, c.last_message, c.last_message_at,
+      c.type,
       cm.unread_count, cm.is_muted,
       CASE WHEN c.is_group = 0 THEN other.display_name ELSE c.name END AS display_name,
       CASE WHEN c.is_group = 0 THEN other.avatar_color ELSE c.avatar_color END AS display_color,
+      CASE WHEN c.is_group = 0 THEN other.avatar_url ELSE '' END AS display_avatar_url,
       CASE WHEN c.is_group = 0 THEN other.is_online ELSE 0 END AS is_online,
       CASE WHEN c.is_group = 0 THEN other.last_seen ELSE 0 END AS last_seen,
       CASE WHEN c.is_group = 0 THEN other.id ELSE NULL END AS other_user_id,
-      CASE WHEN c.is_group = 0 THEN other.username ELSE NULL END AS other_username
+      CASE WHEN c.is_group = 0 THEN other.username ELSE NULL END AS other_username,
+      CASE WHEN b1.blocked_id IS NOT NULL THEN 1 ELSE 0 END AS blocked_by_me,
+      CASE WHEN b2.blocker_id IS NOT NULL THEN 1 ELSE 0 END AS has_blocked_me
     FROM chats c
     JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = ?
     LEFT JOIN chat_members cm2 ON cm2.chat_id = c.id AND cm2.user_id != ? AND c.is_group = 0
     LEFT JOIN users other ON other.id = cm2.user_id
+    LEFT JOIN blocks b1 ON b1.blocker_id = ? AND b1.blocked_id = other.id
+    LEFT JOIN blocks b2 ON b2.blocker_id = other.id AND b2.blocked_id = ?
     ORDER BY c.last_message_at DESC
-  `).all(req.userId, req.userId);
+  `).all(req.userId, req.userId, req.userId, req.userId);
 
   res.json(chats);
 });
@@ -31,10 +37,15 @@ router.get('/:chatId', auth, (req, res) => {
 
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.chatId);
   const members = db.prepare(`
-    SELECT u.id, u.username, u.display_name, u.avatar_color, u.is_online, u.last_seen, cm.role
+    SELECT u.id, u.username, u.display_name, u.avatar_color, u.avatar_url, u.bio, u.role AS user_role,
+           u.is_online, u.last_seen, cm.role,
+           CASE WHEN b1.blocked_id IS NOT NULL THEN 1 ELSE 0 END AS blocked_by_me,
+           CASE WHEN b2.blocker_id IS NOT NULL THEN 1 ELSE 0 END AS has_blocked_me
     FROM users u JOIN chat_members cm ON cm.user_id = u.id
+    LEFT JOIN blocks b1 ON b1.blocker_id = ? AND b1.blocked_id = u.id
+    LEFT JOIN blocks b2 ON b2.blocker_id = u.id AND b2.blocked_id = ?
     WHERE cm.chat_id = ?
-  `).all(req.params.chatId);
+  `).all(req.userId, req.userId, req.params.chatId);
 
   res.json({ ...chat, members });
 });

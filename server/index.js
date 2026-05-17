@@ -11,12 +11,15 @@ const authRoutes = require('./routes/auth');
 const chatRoutes = require('./routes/chats');
 const messageRoutes = require('./routes/messages');
 const uploadRoutes = require('./routes/upload');
+const statusRoutes = require('./routes/statuses');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*', methods: ['GET', 'POST'] }
 });
+app.set('io', io);
 
 const JWT_SECRET = process.env.JWT_SECRET || 'sohbet_secret_2024';
 const PORT = process.env.PORT || 3000;
@@ -25,13 +28,16 @@ app.use(cors());
 app.use(express.json());
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '../public')));
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, '../uploads');
+app.use('/uploads', express.static(uploadDir));
 
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/statuses', statusRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Tüm diğer route'lar için index.html
 app.get('*', (req, res) => {
@@ -75,24 +81,44 @@ io.on('connection', (socket) => {
   // Mesaj gönder
   socket.on('message:send', (data, callback) => {
     try {
-      const { chatId, text, replyToId, tempId } = data;
+      const { chatId, text, mediaUrl, mediaType, replyToId, tempId } = data;
 
       // Kullanıcı bu sohbetin üyesi mi?
       const member = db.prepare('SELECT 1 FROM chat_members WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
       if (!member) return callback?.({ error: 'Yetkisiz' });
+      const chat = db.prepare('SELECT id, type FROM chats WHERE id = ?').get(chatId);
+      const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(userId);
+      if (chat?.type === 'announcement' && user?.role !== 'admin') {
+        return callback?.({ error: 'Bu kanala sadece admin yazabilir' });
+      }
+      if (chat?.type !== 'announcement') {
+        const blocked = db.prepare(`
+          SELECT 1 FROM chat_members cm
+          JOIN blocks b ON (
+            (b.blocker_id = ? AND b.blocked_id = cm.user_id) OR
+            (b.blocker_id = cm.user_id AND b.blocked_id = ?)
+          )
+          WHERE cm.chat_id = ? AND cm.user_id != ?
+          LIMIT 1
+        `).get(userId, userId, chatId, userId);
+        if (blocked) return callback?.({ error: 'Bu sohbet engelleme nedeniyle kapalı' });
+      }
 
       const id = require('uuid').v4();
       const now = Date.now();
+      const cleanText = String(text || '').trim();
+      if (!cleanText && !mediaUrl) return callback?.({ error: 'Boş mesaj gönderilemez' });
 
       db.prepare(`
-        INSERT INTO messages (id, chat_id, sender_id, text, reply_to_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, chatId, userId, text.trim(), replyToId || null, now);
+        INSERT INTO messages (id, chat_id, sender_id, text, media_url, media_type, reply_to_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, chatId, userId, cleanText, mediaUrl || null, mediaType || null, replyToId || null, now);
 
       // Sohbetin son mesajını güncelle
-      db.prepare('UPDATE chats SET last_message = ?, last_message_at = ? WHERE id = ?').run(text.trim(), now, chatId);
+      const preview = cleanText || (mediaType === 'image' ? 'Resim' : 'Dosya');
+      db.prepare('UPDATE chats SET last_message = ?, last_message_at = ? WHERE id = ?').run(preview, now, chatId);
 
-      const sender = db.prepare('SELECT id, username, avatar_color FROM users WHERE id = ?').get(userId);
+      const sender = db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, role FROM users WHERE id = ?').get(userId);
       let replyTo = null;
       if (replyToId) {
         const rm = db.prepare('SELECT id, text, sender_id FROM messages WHERE id = ?').get(replyToId);
@@ -102,7 +128,7 @@ io.on('connection', (socket) => {
         }
       }
 
-      const msgObj = { id, chatId, text: text.trim(), sender, replyTo, createdAt: now, tempId };
+      const msgObj = { id, chatId, text: cleanText, mediaUrl, mediaType, sender, replyTo, createdAt: now, tempId };
 
       // Sohbetteki herkese gönder
       io.to(`chat:${chatId}`).emit('message:new', msgObj);
@@ -114,7 +140,7 @@ io.on('connection', (socket) => {
         // Online ise bildirim gönder
         if (onlineUsers.has(user_id)) {
           onlineUsers.get(user_id).forEach(sid => {
-            io.to(sid).emit('chat:update', { chatId, lastMessage: text.trim(), lastMessageAt: now });
+            io.to(sid).emit('chat:update', { chatId, lastMessage: preview, lastMessageAt: now });
           });
         }
       });
@@ -144,6 +170,11 @@ io.on('connection', (socket) => {
   // Yeni sohbet oluştur
   socket.on('chat:create', ({ targetUserId }, callback) => {
     try {
+      const blocked = db.prepare(`
+        SELECT 1 FROM blocks
+        WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
+      `).get(userId, targetUserId, targetUserId, userId);
+      if (blocked) return callback?.({ error: 'Bu kullanıcıyla sohbet başlatılamaz' });
       // Zaten mevcut mu?
       const existing = db.prepare(`
         SELECT c.id FROM chats c
@@ -196,9 +227,16 @@ io.on('connection', (socket) => {
 
   // Durum yayınla
   socket.on('status:update', ({ text, emoji }) => {
+    const now = Date.now();
+    const cleanText = String(text || '').trim().slice(0, 100);
+    const cleanEmoji = String(emoji || '').trim().slice(0, 8);
     db.prepare('UPDATE users SET status_text = ?, status_emoji = ?, status_at = ? WHERE id = ?')
-      .run(text, emoji, Date.now(), userId);
-    socket.broadcast.emit('status:new', { userId, text, emoji, username: socket.username });
+      .run(cleanText, cleanEmoji, now, userId);
+    db.prepare(`
+      INSERT INTO statuses (id, user_id, text, emoji, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(require('uuid').v4(), userId, cleanText, cleanEmoji, now, now + 24 * 60 * 60 * 1000);
+    socket.broadcast.emit('status:new', { userId, text: cleanText, emoji: cleanEmoji, username: socket.username });
   });
 
   // Bağlantı kesildi
@@ -215,5 +253,5 @@ io.on('connection', (socket) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\n✅ Sohbet sunucusu çalışıyor: http://localhost:${PORT}\n`);
+  console.log(`\n✅ JARVIS sunucusu çalışıyor: http://localhost:${PORT}\n`);
 });

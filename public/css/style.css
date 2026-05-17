@@ -1,16 +1,17 @@
 *{box-sizing:border-box;margin:0;padding:0;}
 :root{
-  --green:#1DB954;--green-dark:#17a349;--green-light:#e8faf0;--green-mid:#b7ecd1;
-  --bg:#f0f4f8;--sidebar-bg:#ffffff;--chat-bg:#eef6f0;
-  --text1:#1a1a2e;--text2:#5a6270;--text3:#9ca3af;
-  --border:#e5e7eb;--bubble-me:#d4f7e0;--bubble-other:#ffffff;
-  --header:#1DB954;--radius:14px;--radius-sm:8px;
-  --shadow:0 2px 8px rgba(0,0,0,.08);
+  --green:#6D5DF6;--green-dark:#5747d8;--green-light:#ecebff;--green-mid:#d7d3ff;
+  --accent:#1B9AAA;--accent-soft:#e5f7fa;--coral:#FF6B6B;
+  --bg:#eef2ff;--sidebar-bg:#ffffff;--chat-bg:#f4f6ff;
+  --text1:#14152f;--text2:#5f6477;--text3:#9aa1b7;
+  --border:#e3e6f3;--bubble-me:#e6e2ff;--bubble-other:#ffffff;
+  --header:#6D5DF6;--radius:14px;--radius-sm:8px;
+  --shadow:0 8px 28px rgba(28,33,85,.10);
 }
 body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:hidden;color:var(--text1);}
 
 /* ── AUTH ── */
-.auth-screen{position:fixed;inset:0;background:linear-gradient(135deg,#1DB954 0%,#0d8a3a 100%);display:flex;align-items:center;justify-content:center;z-index:9999;}
+.auth-screen{position:fixed;inset:0;background:radial-gradient(circle at 20% 10%,#8b7cff 0,#6D5DF6 26%,#16213e 78%);display:flex;align-items:center;justify-content:center;z-index:9999;padding:18px;}
 .auth-box{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.2);}
 .auth-logo{text-align:center;margin-bottom:24px;}
 .auth-logo-icon{width:64px;height:64px;background:var(--green);border-radius:18px;display:inline-flex;align-items:center;justify-content:center;margin-bottom:10px;}
@@ -30,6 +31,7 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 .btn-primary:hover{background:var(--green-dark);}
 .btn-primary:disabled{opacity:.6;cursor:not-allowed;}
 .btn-danger{padding:11px;border-radius:10px;background:#e74c3c;border:none;color:#fff;font-size:15px;font-weight:700;font-family:'Nunito',sans-serif;cursor:pointer;width:100%;}
+.btn-secondary{padding:10px;border-radius:10px;background:#f3f4ff;border:1px solid var(--border);color:var(--green);font-size:14px;font-weight:700;font-family:'Nunito',sans-serif;cursor:pointer;width:100%;}
 
 /* ── APP LAYOUT ── */
 .app{display:flex;height:100vh;overflow:hidden;}
@@ -37,13 +39,14 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 .chat-area{flex:1;display:flex;flex-direction:column;background:var(--chat-bg);}
 
 /* ── SIDEBAR HEADER ── */
-.sidebar-header{background:var(--green);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.sidebar-header{background:linear-gradient(135deg,var(--green),#4f46e5);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
 .brand{color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px;}
 .header-actions{display:flex;align-items:center;gap:6px;}
 .icon-btn{background:none;border:none;cursor:pointer;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:background .15s;}
 .icon-btn:hover{background:rgba(255,255,255,.15);}
 .icon-btn svg{width:18px;height:18px;stroke:rgba(255,255,255,.9);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .my-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#fff;border:2px solid rgba(255,255,255,.6);}
+.my-avatar img,.av img,.av-sm img,.chat-avatar img,.profile-avatar img,.status-ring-av img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;}
 
 /* ── TABS ── */
 .sidebar-tabs{display:flex;background:#fff;border-bottom:1px solid var(--border);flex-shrink:0;}
@@ -74,7 +77,7 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 .chat-item.active{background:var(--green-light);}
 .av{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#fff;flex-shrink:0;position:relative;}
 .av-sm{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;flex-shrink:0;}
-.online-dot{position:absolute;bottom:1px;right:1px;width:12px;height:12px;background:#4CAF50;border-radius:50%;border:2.5px solid #fff;}
+.online-dot{position:absolute;bottom:1px;right:1px;width:12px;height:12px;background:var(--accent);border-radius:50%;border:2.5px solid #fff;}
 .group-badge{position:absolute;bottom:-1px;right:-1px;width:18px;height:18px;background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.15);}
 .group-badge svg{width:11px;height:11px;stroke:var(--green);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
 .ci{flex:1;min-width:0;}
@@ -152,7 +155,7 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 .reply-bar .icon-btn svg{stroke:var(--text3);}
 
 /* ── MESSAGES ── */
-.messages-area{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;background-image:radial-gradient(circle,rgba(29,185,84,.06) 1px,transparent 1px);background-size:20px 20px;}
+.messages-area{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;background-image:radial-gradient(circle,rgba(109,93,246,.08) 1px,transparent 1px),linear-gradient(180deg,#f7f8ff,#eef3ff);background-size:20px 20px,100% 100%;}
 .messages-area::-webkit-scrollbar{width:4px;}
 .messages-area::-webkit-scrollbar-thumb{background:rgba(0,0,0,.1);border-radius:2px;}
 .messages-list{display:flex;flex-direction:column;gap:2px;margin-top:auto;}
@@ -186,6 +189,8 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 
 /* ── INPUT ── */
 .input-area{background:#fff;padding:8px 12px;display:flex;align-items:flex-end;gap:6px;border-top:1px solid var(--border);flex-shrink:0;position:relative;}
+.input-area.locked{background:#f8f8fb;opacity:.86;}
+.input-area.locked .send-btn{background:#c8ccdc;cursor:not-allowed;}
 .input-area .icon-btn svg{stroke:#6b7280;}
 .input-area .icon-btn:hover{background:#f3f4f6;}
 .msg-input-wrap{flex:1;}
@@ -233,11 +238,45 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:#1a1a2e;color:#fff;padding:11px 20px;border-radius:12px;font-size:13px;font-weight:500;z-index:9999;transition:transform .3s;white-space:nowrap;}
 .toast.show{transform:translateX(-50%) translateY(0);}
 
+/* ── EXTRA BADGES / ADMIN ── */
+.announce-badge,.block-mini{font-size:9px;font-weight:800;border-radius:999px;padding:2px 6px;margin-left:5px;vertical-align:middle;}
+.announce-badge{background:#ede9fe;color:#5b21b6;}
+.block-mini{background:#fee2e2;color:#b91c1c;}
+.admin-panel{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;}
+.admin-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.admin-stats div{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;box-shadow:var(--shadow);}
+.admin-stats strong{display:block;font-size:22px;color:var(--green);}
+.admin-stats span{font-size:11px;color:var(--text2);font-weight:700;text-transform:uppercase;}
+.admin-users{display:flex;flex-direction:column;gap:8px;}
+.admin-user{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px;}
+.admin-user div:nth-child(2){flex:1;min-width:0;}
+.admin-user strong{display:block;font-size:13px;color:var(--text1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.admin-user span{display:block;font-size:11px;color:var(--text2);}
+.mini-btn{border:none;background:var(--green-light);color:var(--green-dark);border-radius:9px;padding:7px 9px;font-size:11px;font-weight:800;cursor:pointer;}
+.status-viewer{text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;}
+.status-big{width:92px;height:92px;border-radius:28px;background:linear-gradient(135deg,var(--green),var(--accent));display:flex;align-items:center;justify-content:center;color:#fff;font-size:42px;box-shadow:var(--shadow);}
+.status-viewer h2{font-size:18px;color:var(--text1);}
+.status-viewer p{font-size:15px;color:var(--text1);line-height:1.5;}
+.status-viewer span{font-size:12px;color:var(--text2);}
+.status-views{width:100%;text-align:left;background:#f8f8ff;border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:8px;}
+.status-views strong{display:block;margin-bottom:8px;color:var(--green);}
+.status-views div{font-size:12px;color:var(--text2);padding:3px 0;}
+
 /* ── MOBILE ── */
 @media(max-width:680px){
-  .sidebar{position:fixed;inset:0;z-index:50;width:100%;transform:translateX(0);transition:transform .3s;}
+  body{height:100dvh;}
+  .app{height:100dvh;}
+  .sidebar{position:fixed;inset:0;z-index:50;width:100%;min-width:0;transform:translateX(0);transition:transform .3s;}
   .sidebar.hidden{transform:translateX(-100%);}
   .chat-area{width:100%;}
   .mobile-back{display:flex !important;}
   .active-chat{position:fixed;inset:0;z-index:51;background:var(--chat-bg);}
+  .chat-header{padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));}
+  .messages-area{padding:10px;}
+  .msg-wrap{max-width:86%;}
+  .sidebar-tabs{overflow-x:auto;scrollbar-width:none;}
+  .stab{min-width:74px;}
+  .modal{width:calc(100vw - 24px);max-height:86dvh;border-radius:18px;}
+  .auth-box{max-width:420px;padding:24px;}
+  .toast{max-width:calc(100vw - 24px);white-space:normal;text-align:center;}
 }
