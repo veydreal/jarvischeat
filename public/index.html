@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sohbet</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- AUTH EKRANI -->
+<div id="authScreen" class="auth-screen">
+  <div class="auth-box">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <h1>Sohbet</h1>
+      <p>Seninle her yerde</p>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="showTab('login')">Giriş Yap</button>
+      <button class="auth-tab" onclick="showTab('register')">Kayıt Ol</button>
+    </div>
+    <form id="loginForm" class="auth-form" onsubmit="login(event)">
+      <div class="form-group">
+        <label>Kullanıcı adı</label>
+        <input type="text" id="loginUsername" placeholder="kullaniciadi" autocomplete="username" required>
+      </div>
+      <div class="form-group">
+        <label>Şifre</label>
+        <input type="password" id="loginPassword" placeholder="••••••" autocomplete="current-password" required>
+      </div>
+      <div id="loginError" class="form-error"></div>
+      <button type="submit" class="btn-primary" id="loginBtn">Giriş Yap</button>
+    </form>
+    <form id="registerForm" class="auth-form" style="display:none" onsubmit="register(event)">
+      <div class="form-group">
+        <label>Görünen ad</label>
+        <input type="text" id="regName" placeholder="Adın Soyadın" required>
+      </div>
+      <div class="form-group">
+        <label>Kullanıcı adı</label>
+        <input type="text" id="regUsername" placeholder="kullaniciadi (en az 3 karakter)" required>
+      </div>
+      <div class="form-group">
+        <label>Şifre</label>
+        <input type="password" id="regPassword" placeholder="en az 6 karakter" required>
+      </div>
+      <div id="registerError" class="form-error"></div>
+      <button type="submit" class="btn-primary" id="registerBtn">Kayıt Ol</button>
+    </form>
+  </div>
+</div>
+
+<!-- ANA UYGULAMA -->
+<div id="app" class="app" style="display:none">
+  <!-- SOL SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Sohbet
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="openNewChat()" title="Yeni sohbet">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="icon-btn" onclick="openProfile()" title="Profil">
+          <div class="my-avatar" id="myAvatarBtn"></div>
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-tabs">
+      <button class="stab active" data-tab="chats" onclick="switchTab('chats',this)">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Sohbet
+      </button>
+      <button class="stab" data-tab="status" onclick="switchTab('status',this)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+        Durum
+      </button>
+      <button class="stab" data-tab="community" onclick="switchTab('community',this)">
+        <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Topluluk
+      </button>
+      <button class="stab" data-tab="calls" onclick="switchTab('calls',this)">
+        <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.62 3.38 2 2 0 0 1 3.6 1.2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.12 6.12l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        Aramalar
+      </button>
+    </div>
+
+    <!-- SOHBETLER -->
+    <div id="tab-chats" class="tab-content active">
+      <div class="search-bar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" placeholder="Ara veya yeni sohbet başlat" oninput="searchUsers(this.value)">
+          <button id="searchClearBtn" class="search-clear" onclick="clearSearch()" style="display:none">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="searchResults" class="search-results" style="display:none"></div>
+      <div class="chat-list" id="chatList">
+        <div class="list-placeholder">
+          <div class="lp-icon">
+            <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <p>Henüz sohbet yok</p>
+          <span>Yukarıdaki + ile yeni sohbet başlat</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- DURUM -->
+    <div id="tab-status" class="tab-content">
+      <div class="status-panel" id="statusPanel">
+        <div class="my-status-card" onclick="updateStatus()">
+          <div class="status-add-ring">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </div>
+          <div class="ms-text">
+            <strong>Durumumu güncelle</strong>
+            <span id="myStatusText">Durum paylaş</span>
+          </div>
+        </div>
+        <div class="section-label">Güncel durumlar</div>
+        <div class="status-list" id="statusList"></div>
+      </div>
+    </div>
+
+    <!-- TOPLULUK -->
+    <div id="tab-community" class="tab-content">
+      <div class="community-panel" id="communityPanel">
+        <button class="create-group-btn" onclick="openCreateGroup()">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Yeni Grup Oluştur
+        </button>
+        <div class="section-label">Grup sohbetlerin</div>
+        <div id="groupList"></div>
+      </div>
+    </div>
+
+    <!-- ARAMALAR -->
+    <div id="tab-calls" class="tab-content">
+      <div class="calls-panel">
+        <div class="section-label">Son aramalar</div>
+        <div id="callsList">
+          <div class="empty-calls">
+            <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.62 3.38 2 2 0 0 1 3.6 1.2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.12 6.12l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <p>Henüz arama yok</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAĞ: CHAT ALANI -->
+  <div class="chat-area" id="chatArea">
+    <div class="chat-placeholder" id="chatPlaceholder">
+      <div class="cp-icon">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <h2>Sohbete başlayın</h2>
+      <p>Soldaki listeden bir kişiyi seçin<br>ya da yeni sohbet başlatın</p>
+    </div>
+
+    <div class="active-chat" id="activeChat" style="display:none">
+      <div class="chat-header" id="chatHeader">
+        <button class="mobile-back icon-btn" onclick="mobileBack()">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="chat-avatar" id="chatAv"></div>
+        <div class="chat-header-info">
+          <div class="chat-header-name" id="chatName"></div>
+          <div class="chat-header-status" id="chatStatus"></div>
+        </div>
+        <div class="chat-header-actions">
+          <button class="icon-btn" onclick="searchInChat()" title="Sohbette ara">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button class="icon-btn" onclick="openChatInfo()" title="Kişi bilgisi">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </button>
+          <button class="icon-btn" onclick="openChatMenu(event)" title="Daha fazla">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="reply-bar" id="replyBar" style="display:none">
+        <div class="reply-bar-content">
+          <div class="reply-accent"></div>
+          <div class="reply-info">
+            <div class="reply-name" id="replyBarName"></div>
+            <div class="reply-text" id="replyBarText"></div>
+          </div>
+        </div>
+        <button class="icon-btn" onclick="cancelReply()">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="messages-area" id="messagesArea" onscroll="handleMsgScroll()">
+        <div id="loadMoreBtn" class="load-more" style="display:none" onclick="loadMoreMessages()">Daha eski mesajları yükle</div>
+        <div class="messages-list" id="messagesList"></div>
+        <div id="typingIndicator" class="typing-indicator" style="display:none">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="input-area">
+        <button class="icon-btn" onclick="toggleEmojiPicker()" title="Emoji">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+        </button>
+        <button class="icon-btn" onclick="triggerFileUpload()" title="Dosya ekle">
+          <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <input type="file" id="fileInput" style="display:none" onchange="uploadFile(this)">
+        <div class="msg-input-wrap">
+          <textarea id="msgInput" class="msg-input" placeholder="Mesaj yaz..." rows="1"
+            onkeydown="handleMsgKey(event)" oninput="handleMsgInput(this)"></textarea>
+        </div>
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()" title="Gönder">
+          <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+
+      <div class="emoji-picker" id="emojiPicker" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal()" style="display:none"></div>
+
+<!-- Yeni Sohbet Modal -->
+<div class="modal" id="newChatModal" style="display:none">
+  <div class="modal-header">
+    <h3>Yeni Sohbet</h3>
+    <button class="icon-btn" onclick="closeModal()">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="search-wrap" style="margin-bottom:12px">
+      <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="newChatSearch" placeholder="Kullanıcı ara..." oninput="searchForNewChat(this.value)">
+    </div>
+    <div id="newChatResults" class="search-results-list"></div>
+  </div>
+</div>
+
+<!-- Grup Oluştur Modal -->
+<div class="modal" id="createGroupModal" style="display:none">
+  <div class="modal-header">
+    <h3>Yeni Grup</h3>
+    <button class="icon-btn" onclick="closeModal()">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="form-group">
+      <label>Grup adı</label>
+      <input type="text" id="groupNameInput" placeholder="Grup adı gir">
+    </div>
+    <div class="form-group">
+      <label>Üye ekle</label>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="groupMemberSearch" placeholder="Kullanıcı ara..." oninput="searchGroupMembers(this.value)">
+      </div>
+      <div id="groupMemberResults" class="search-results-list" style="margin-top:8px"></div>
+    </div>
+    <div id="selectedMembers" class="selected-members"></div>
+    <button class="btn-primary" onclick="createGroup()">Grubu Oluştur</button>
+  </div>
+</div>
+
+<!-- Durum Modal -->
+<div class="modal" id="statusModal" style="display:none">
+  <div class="modal-header">
+    <h3>Durum Güncelle</h3>
+    <button class="icon-btn" onclick="closeModal()">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="emoji-options" id="statusEmojiOptions"></div>
+    <div class="form-group" style="margin-top:12px">
+      <label>Durum metni</label>
+      <input type="text" id="statusTextInput" placeholder="Ne düşünüyorsun?" maxlength="100">
+    </div>
+    <button class="btn-primary" onclick="submitStatus()">Paylaş</button>
+  </div>
+</div>
+
+<!-- Profil Modal -->
+<div class="modal" id="profileModal" style="display:none">
+  <div class="modal-header">
+    <h3>Profilim</h3>
+    <button class="icon-btn" onclick="closeModal()">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="profile-avatar" id="profileAvatarLarge"></div>
+    <div class="form-group">
+      <label>Görünen ad</label>
+      <input type="text" id="profileDisplayName">
+    </div>
+    <div class="form-group">
+      <label>Biyografi</label>
+      <textarea id="profileBio" rows="3" placeholder="Kendin hakkında bir şeyler yaz..."></textarea>
+    </div>
+    <button class="btn-primary" onclick="saveProfile()">Kaydet</button>
+    <button class="btn-danger" onclick="logout()" style="margin-top:8px">Çıkış Yap</button>
+  </div>
+</div>
+
+<!-- Context Menu -->
+<div class="ctx-menu" id="ctxMenu" style="display:none">
+  <div class="ctx-item" onclick="ctxAction('reply')">
+    <svg viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>Yanıtla
+  </div>
+  <div class="ctx-item" onclick="ctxAction('copy')">
+    <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Kopyala
+  </div>
+  <div class="ctx-item" onclick="ctxAction('forward')">
+    <svg viewBox="0 0 24 24"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>İlet
+  </div>
+  <div class="ctx-item ctx-danger" onclick="ctxAction('delete')">
+    <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Sil
+  </div>
+</div>
+
+<!-- Chat Menu -->
+<div class="ctx-menu" id="chatCtxMenu" style="display:none">
+  <div class="ctx-item" onclick="muteChat()">
+    <svg viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>Sohbeti Sustur
+  </div>
+  <div class="ctx-item" onclick="searchInChat()">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Sohbette Ara
+  </div>
+  <div class="ctx-item ctx-danger" onclick="deleteChat()">
+    <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Sohbeti Sil
+  </div>
+</div>
+
+<!-- Bildirim Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>
