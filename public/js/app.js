@@ -17,6 +17,9 @@ let isLoadingMore = false;
 let groupMemberIds = new Set();
 let selectedStatusEmoji = '';
 let pendingAvatarUrl = '';
+let editTargetMsgId = null;
+let chatSearchTimer = null;
+let notifyAudio = null;
 
 const EMOJIS = ['😀','😂','😍','🥰','😎','🤔','😅','😭','🤣','😊',
   '👍','👋','🙏','❤️','🔥','✨','🎉','👏','💪','🤝',
@@ -24,6 +27,7 @@ const EMOJIS = ['😀','😂','😍','🥰','😎','🤔','😅','😭','🤣','
   '🌟','🎵','🍕','☕','🌈','🐶','🐱','🦋','⚡','🎮'];
 
 const STATUS_EMOJIS = ['😊','💼','🎵','📚','🏃','🌙','✈️','🏠','❤️','😴','🎉','🍽️'];
+const REACTION_EMOJIS = ['❤️','😂','👍','🔥','👏','😮','😢'];
 
 /* ── UTILS ── */
 function colorFor(s) {
@@ -62,6 +66,57 @@ function showToast(msg) {
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function applyProfilePrefs(user = currentUser) {
+  if (!user) return;
+  const root = document.documentElement;
+  const theme = user.profileTheme || 'light';
+  const resolvedTheme = theme === 'auto'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : theme;
+  root.dataset.theme = resolvedTheme;
+  root.dataset.wallpaper = user.profileWallpaper || 'dots';
+  root.dataset.bubbles = user.profileBubbleStyle || 'soft';
+  root.dataset.fontScale = user.profileFontScale || 'normal';
+  root.style.setProperty('--green', user.profileAccent || '#6D5DF6');
+  root.style.setProperty('--green-dark', shadeColor(user.profileAccent || '#6D5DF6', -16));
+  root.style.setProperty('--green-light', hexToRgba(user.profileAccent || '#6D5DF6', 0.12));
+  root.style.setProperty('--green-mid', hexToRgba(user.profileAccent || '#6D5DF6', 0.24));
+}
+
+function shadeColor(hex, percent) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const amt = Math.round(2.55 * percent);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+
+function hexToRgba(hex, alpha) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function playMessageNotice() {
+  try {
+    if (!notifyAudio) {
+      notifyAudio = new Audio('data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YUAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
+      notifyAudio.volume = 0.28;
+    }
+    notifyAudio.currentTime = 0;
+    notifyAudio.play().catch(() => {});
+  } catch {}
+}
+
+function notifyNewMessage(msg) {
+  if (document.hasFocus() && msg.chatId === currentChatId) return;
+  playMessageNotice();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const title = msg.sender?.display_name || msg.sender?.username || 'Yeni mesaj';
+    new Notification(title, { body: msg.text || (msg.mediaType === 'image' ? 'Resim gönderdi' : 'Dosya gönderdi') });
+  }
 }
 
 function token() { return localStorage.getItem('token'); }
@@ -131,6 +186,7 @@ function logout() {
 ══════════════════════════════════ */
 function startApp(user) {
   currentUser = user;
+  applyProfilePrefs(user);
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('app').style.display = 'flex';
   const av = document.getElementById('myAvatarBtn');
@@ -141,6 +197,9 @@ function startApp(user) {
   loadStatuses();
   if (user.role === 'admin') loadAdminDashboard();
   buildEmojiPicker();
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
 }
 
 function initSocket() {
@@ -155,8 +214,13 @@ function initSocket() {
       scrollToBottom();
       socket.emit('messages:read', { chatId: currentChatId });
     }
+    if (msg.sender?.id !== currentUser.id) notifyNewMessage(msg);
     updateChatInList(msg.chatId, msg.text, msg.createdAt, msg.sender?.id !== currentUser.id);
   });
+
+  socket.on('message:edited', ({ messageId, text, editedAt }) => updateMessageText(messageId, text, editedAt));
+  socket.on('message:deleted', ({ messageId }) => markMessageDeleted(messageId));
+  socket.on('message:reaction', ({ messageId, reactions }) => updateMessageReactions(messageId, reactions));
 
   socket.on('chat:update', ({ chatId, lastMessage, lastMessageAt }) => {
     updateChatInList(chatId, lastMessage, lastMessageAt, false);
@@ -299,7 +363,7 @@ function renderChatHeader(chat) {
     const other = chat.members?.find(m => m.id !== currentUser.id);
     name = other?.display_name || other?.username || 'Kullanıcı';
     color = other?.avatar_color || colorFor(name);
-    status = other?.blocked_by_me ? 'Engelledin' : other?.has_blocked_me ? 'Bu kişi seni engelledi' : other?.is_online ? 'Çevrimiçi' : other?.last_seen ? 'Son görülme: ' + timeStr(other.last_seen) : '';
+    status = other?.blocked_by_me ? 'Engelledin' : other?.has_blocked_me ? 'Bu kişi seni engelledi' : other?.is_online ? 'Çevrimiçi' : (other?.profile_status || (other?.last_seen ? 'Son görülme: ' + timeStr(other.last_seen) : ''));
   }
   const av = document.getElementById('chatAv');
   const other = chat.members?.find(m => m.id !== currentUser.id);
@@ -370,6 +434,7 @@ function buildMessageEl(msg) {
   wrap.dataset.msgId = msg.id;
   wrap.dataset.msgText = msg.text || '';
   wrap.dataset.senderName = msg.sender_name || '';
+  wrap.dataset.senderId = msg.sender_id || '';
   wrap.addEventListener('contextmenu', handleCtxMenu);
 
   let inner = '';
@@ -402,14 +467,26 @@ function buildMessageEl(msg) {
 
   // Meta (saat + okundu)
   const t = fullTime(msg.created_at);
+  const edited = msg.edited_at ? '<span class="edited-mark">düzenlendi</span>' : '';
   let receipt = '';
   if (isMe) {
     receipt = `<span class="read-receipt delivered"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>`;
   }
-  inner += `<div class="bubble-meta"><span class="bubble-time">${t}</span>${receipt}</div>`;
+  inner += `<div class="bubble-meta">${edited}<span class="bubble-time">${t}</span>${receipt}</div>`;
+  inner += reactionHTML(msg.reactions || []);
 
   wrap.innerHTML = inner;
   return wrap;
+}
+
+function reactionHTML(reactions) {
+  if (typeof reactions === 'string') {
+    try { reactions = JSON.parse(reactions); } catch { reactions = []; }
+  }
+  if (!Array.isArray(reactions) || !reactions.length) return '<div class="reaction-row"></div>';
+  return `<div class="reaction-row">${reactions.map(r =>
+    `<button class="reaction-pill${r.mine ? ' mine' : ''}" onclick="reactToMsg('${escAttr(r.emoji)}','${escAttr(String(r.message_id || ''))}', event)">${escHtml(r.emoji)} <span>${r.count}</span></button>`
+  ).join('')}</div>`;
 }
 
 function appendMessage(msg) {
@@ -431,7 +508,8 @@ function appendMessage(msg) {
     text: msg.text, media_url: msg.mediaUrl, media_type: msg.mediaType,
     reply_to_id: msg.replyTo?.id, reply_text: msg.replyTo?.text,
     reply_sender_name: msg.replyTo?.senderName,
-    created_at: msg.createdAt, is_deleted: 0
+    created_at: msg.createdAt, edited_at: msg.editedAt || 0, is_deleted: 0,
+    reactions: msg.reactions || []
   };
   list.appendChild(buildMessageEl(normalized));
 }
@@ -450,6 +528,35 @@ function markMessagesRead() {
   document.querySelectorAll('.msg-wrap.me .read-receipt').forEach(el => {
     el.className = 'read-receipt read';
   });
+}
+
+function updateMessageText(messageId, text, editedAt) {
+  const wrap = document.querySelector(`[data-msg-id="${messageId}"]`);
+  if (!wrap) return;
+  wrap.dataset.msgText = text;
+  const bubble = wrap.querySelector('.bubble:not(.deleted)');
+  if (bubble) bubble.innerHTML = escHtml(text).replace(/\n/g, '<br>');
+  const meta = wrap.querySelector('.bubble-meta');
+  if (meta && !meta.querySelector('.edited-mark')) {
+    meta.insertAdjacentHTML('afterbegin', '<span class="edited-mark">düzenlendi</span>');
+  }
+}
+
+function markMessageDeleted(messageId) {
+  const wrap = document.querySelector(`[data-msg-id="${messageId}"]`);
+  if (!wrap) return;
+  wrap.dataset.msgText = '';
+  const b = wrap.querySelector('.bubble');
+  if (b) { b.className = 'bubble deleted'; b.textContent = 'Bu mesaj silindi'; }
+  const reactions = wrap.querySelector('.reaction-row');
+  if (reactions) reactions.innerHTML = '';
+}
+
+function updateMessageReactions(messageId, reactions) {
+  const wrap = document.querySelector(`[data-msg-id="${messageId}"]`);
+  if (!wrap) return;
+  const row = wrap.querySelector('.reaction-row');
+  if (row) row.outerHTML = reactionHTML(reactions);
 }
 
 function scrollToMsg(msgId) {
@@ -513,8 +620,11 @@ function handleCtxMenu(e) {
   if (!wrap) return;
   ctxTargetMsgId = wrap.dataset.msgId;
   const menu = document.getElementById('ctxMenu');
+  const canEdit = wrap.classList.contains('me') && wrap.dataset.msgText;
+  const editItem = menu.querySelector('[onclick="ctxAction(\'edit\')"]');
+  if (editItem) editItem.style.display = canEdit ? 'flex' : 'none';
   menu.style.left = Math.min(e.clientX, window.innerWidth - 170) + 'px';
-  menu.style.top = Math.min(e.clientY, window.innerHeight - 180) + 'px';
+  menu.style.top = Math.min(e.clientY, window.innerHeight - 240) + 'px';
   menu.style.display = 'block';
 }
 
@@ -533,13 +643,44 @@ function ctxAction(action) {
     navigator.clipboard?.writeText(wrap.dataset.msgText).then(() => showToast('Kopyalandı'));
   } else if (action === 'delete') {
     apiFetch(`/api/messages/${ctxTargetMsgId}`, { method: 'DELETE' }).then(() => {
-      const b = wrap.querySelector('.bubble');
-      if (b) { b.className = 'bubble deleted'; b.textContent = 'Bu mesaj silindi'; }
       showToast('Mesaj silindi');
     }).catch(err => showToast(err.message));
+  } else if (action === 'edit') {
+    editTargetMsgId = ctxTargetMsgId;
+    document.getElementById('editMessageText').value = wrap.dataset.msgText || '';
+    showModal('editMessageModal');
+    setTimeout(() => document.getElementById('editMessageText').focus(), 50);
   } else if (action === 'forward') {
     showToast('İletme özelliği yakında!');
   }
+}
+
+async function reactToMsg(emoji, messageId = '', event = null) {
+  event?.stopPropagation();
+  const targetId = messageId || event?.target?.closest('.msg-wrap')?.dataset.msgId || ctxTargetMsgId;
+  if (!targetId || !REACTION_EMOJIS.includes(emoji)) return;
+  document.getElementById('ctxMenu').style.display = 'none';
+  try {
+    const res = await apiFetch(`/api/messages/${targetId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji })
+    });
+    updateMessageReactions(targetId, res.reactions);
+  } catch (err) { showToast(err.message); }
+}
+
+async function submitEditMessage() {
+  const text = document.getElementById('editMessageText').value.trim();
+  if (!editTargetMsgId || !text) return showToast('Mesaj boş olamaz');
+  try {
+    const res = await apiFetch(`/api/messages/${editTargetMsgId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ text })
+    });
+    updateMessageText(editTargetMsgId, res.text, res.editedAt);
+    closeModal();
+    showToast('Mesaj güncellendi');
+  } catch (err) { showToast(err.message); }
 }
 
 function cancelReply() {
@@ -800,7 +941,13 @@ function openProfile() {
   pendingAvatarUrl = currentUser.avatarUrl || '';
   document.getElementById('profileDisplayName').value = currentUser.displayName || '';
   document.getElementById('profileBio').value = currentUser.bio || '';
+  document.getElementById('profileStatus').value = currentUser.profileStatus || '';
   document.getElementById('profileAvatarColor').value = currentUser.avatarColor || '#6D5DF6';
+  document.getElementById('profileTheme').value = currentUser.profileTheme || 'light';
+  document.getElementById('profileWallpaper').value = currentUser.profileWallpaper || 'dots';
+  document.getElementById('profileBubbleStyle').value = currentUser.profileBubbleStyle || 'soft';
+  document.getElementById('profileFontScale').value = currentUser.profileFontScale || 'normal';
+  document.getElementById('profileAccent').value = currentUser.profileAccent || '#6D5DF6';
   const av = document.getElementById('profileAvatarLarge');
   setAvatar(av, currentUser.displayName || currentUser.username, currentUser.avatarColor, pendingAvatarUrl);
   showModal('profileModal');
@@ -825,10 +972,20 @@ async function saveProfile() {
   const displayName = document.getElementById('profileDisplayName').value.trim();
   const bio = document.getElementById('profileBio').value.trim();
   const avatarColor = document.getElementById('profileAvatarColor').value;
+  const profileStatus = document.getElementById('profileStatus').value.trim();
+  const profileTheme = document.getElementById('profileTheme').value;
+  const profileWallpaper = document.getElementById('profileWallpaper').value;
+  const profileBubbleStyle = document.getElementById('profileBubbleStyle').value;
+  const profileFontScale = document.getElementById('profileFontScale').value;
+  const profileAccent = document.getElementById('profileAccent').value;
   try {
-    const res = await apiFetch('/api/auth/profile', { method: 'PUT', body: JSON.stringify({ displayName, bio, avatarUrl: pendingAvatarUrl, avatarColor }) });
+    const res = await apiFetch('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify({ displayName, bio, avatarUrl: pendingAvatarUrl, avatarColor, profileStatus, profileTheme, profileWallpaper, profileBubbleStyle, profileFontScale, profileAccent })
+    });
     currentUser = res.user;
     localStorage.setItem('user', JSON.stringify(currentUser));
+    applyProfilePrefs(currentUser);
     setAvatar(document.getElementById('myAvatarBtn'), currentUser.displayName || currentUser.username, currentUser.avatarColor, currentUser.avatarUrl);
     closeModal(); showToast('Profil güncellendi');
   } catch (err) { showToast(err.message); }
@@ -838,8 +995,15 @@ async function saveProfile() {
    SOHBET MENÜSÜ
 ══════════════════════════════════ */
 function openChatMenu(e) {
+  e?.stopPropagation();
   const menu = document.getElementById('chatCtxMenu');
-  menu.style.right = '14px'; menu.style.top = '56px'; menu.style.left = 'auto';
+  const rect = e?.currentTarget?.getBoundingClientRect();
+  const width = 190;
+  const left = rect ? Math.min(rect.right - width, window.innerWidth - width - 8) : window.innerWidth - width - 14;
+  const top = rect ? Math.min(rect.bottom + 8, window.innerHeight - 230) : 56;
+  menu.style.left = Math.max(8, left) + 'px';
+  menu.style.top = Math.max(8, top) + 'px';
+  menu.style.right = 'auto';
   menu.style.display = 'block';
 }
 
@@ -863,18 +1027,95 @@ async function deleteChat() {
 
 function searchInChat() {
   document.getElementById('chatCtxMenu').style.display = 'none';
-  showToast('Sohbet içi arama yakında!');
+  if (!currentChatId) return showToast('Önce bir sohbet seç');
+  document.getElementById('chatSearchInput').value = '';
+  document.getElementById('chatSearchResults').innerHTML = '<div class="empty-panel">Aramak istediğin kelimeyi yaz</div>';
+  showModal('chatSearchModal');
+  setTimeout(() => document.getElementById('chatSearchInput').focus(), 50);
 }
 
 function openChatInfo() {
   if (!currentChatData) return;
+  document.getElementById('chatCtxMenu').style.display = 'none';
+  const body = document.getElementById('chatInfoBody');
   if (currentChatData.is_group) {
-    const names = currentChatData.members?.map(m => m.display_name).join(', ');
-    showToast('Üyeler: ' + names);
+    body.innerHTML = `
+      <div class="info-hero">
+        <div class="profile-avatar" style="background:${currentChatData.avatar_color || colorFor(currentChatData.name)}">${initials(currentChatData.name || '?')}</div>
+        <h2>${escHtml(currentChatData.name || 'Grup')}</h2>
+        <p>${currentChatData.type === 'announcement' ? 'JARVIS duyuru kanalı' : `${currentChatData.members?.length || 0} üye`}</p>
+      </div>
+      <div class="section-label">Üyeler</div>
+      <div class="panel-list">${(currentChatData.members || []).map(memberRowHTML).join('')}</div>
+    `;
   } else {
     const other = currentChatData.members?.find(m => m.id !== currentUser.id);
-    showToast(other?.display_name + ' | @' + other?.username + (other?.bio ? ' · ' + other.bio : ''));
+    const status = other?.is_online ? 'Çevrimiçi' : other?.last_seen ? 'Son görülme: ' + timeStr(other.last_seen) : 'Çevrimdışı';
+    body.innerHTML = `
+      <div class="info-hero">
+        <div class="profile-avatar" style="background:${other?.avatar_url ? '#111827' : (other?.avatar_color || colorFor(other?.display_name || '?'))}">${avatarInner(other?.display_name, other?.avatar_url)}</div>
+        <h2>${escHtml(other?.display_name || 'Kullanıcı')}</h2>
+        <p>@${escHtml(other?.username || '')} · ${status}</p>
+      </div>
+      ${other?.bio ? `<div class="info-card"><strong>Biyografi</strong><span>${escHtml(other.bio)}</span></div>` : ''}
+      <button class="btn-secondary" onclick="openMediaGallery()">Medya Galerisi</button>
+      <button class="btn-danger" onclick="toggleBlockCurrentChat()" style="margin-top:0">${other?.blocked_by_me ? 'Engeli Kaldır' : 'Kullanıcıyı Engelle'}</button>
+    `;
   }
+  showModal('chatInfoModal');
+}
+
+function memberRowHTML(m) {
+  return `<div class="member-row">
+    <div class="av-sm" style="background:${m.avatar_url ? '#111827' : (m.avatar_color || colorFor(m.display_name || m.username))}">${avatarInner(m.display_name, m.avatar_url)}</div>
+    <div><strong>${escHtml(m.display_name)}</strong><span>@${escHtml(m.username)} ${m.is_online ? '· çevrimiçi' : ''}</span></div>
+    ${m.user_role === 'admin' ? '<em>Admin</em>' : ''}
+  </div>`;
+}
+
+function runChatSearch(q) {
+  clearTimeout(chatSearchTimer);
+  const el = document.getElementById('chatSearchResults');
+  if (!q.trim()) { el.innerHTML = '<div class="empty-panel">Aramak istediğin kelimeyi yaz</div>'; return; }
+  chatSearchTimer = setTimeout(async () => {
+    try {
+      const results = await apiFetch(`/api/messages/${currentChatId}/search?q=${encodeURIComponent(q.trim())}`);
+      el.innerHTML = results.length ? results.map(r => `
+        <div class="search-hit" onclick="jumpToSearchResult('${r.id}')">
+          <strong>${escHtml(r.sender_name)}</strong>
+          <p>${escHtml(r.text)}</p>
+          <span>${dateLabel(r.created_at)} · ${fullTime(r.created_at)}</span>
+        </div>`).join('') : '<div class="empty-panel">Sonuç bulunamadı</div>';
+    } catch (err) { el.innerHTML = `<div class="empty-panel">${escHtml(err.message)}</div>`; }
+  }, 220);
+}
+
+async function jumpToSearchResult(messageId) {
+  closeModal();
+  let el = document.querySelector(`[data-msg-id="${messageId}"]`);
+  if (!el) {
+    showToast('Mesaj eski kayıtlarda, yukarıdan eski mesajları yükleyebilirsin');
+    return;
+  }
+  scrollToMsg(messageId);
+}
+
+async function openMediaGallery() {
+  if (!currentChatId) return showToast('Önce bir sohbet seç');
+  document.getElementById('chatCtxMenu').style.display = 'none';
+  const grid = document.getElementById('mediaGalleryGrid');
+  grid.innerHTML = '<div class="empty-panel">Medya yükleniyor...</div>';
+  showModal('mediaGalleryModal');
+  try {
+    const media = await apiFetch(`/api/messages/${currentChatId}/media`);
+    grid.innerHTML = media.length ? media.map(item => {
+      const isImage = item.media_type === 'image';
+      return `<button class="media-card" onclick="${isImage ? `openImage('${escAttr(item.media_url)}')` : `window.open('${escAttr(item.media_url)}','_blank')`}">
+        ${isImage ? `<img src="${escAttr(item.media_url)}" alt="">` : '<div class="file-tile">Dosya</div>'}
+        <span>${escHtml(item.sender_name)} · ${timeStr(item.created_at)}</span>
+      </button>`;
+    }).join('') : '<div class="empty-panel">Bu sohbette henüz medya yok</div>';
+  } catch (err) { grid.innerHTML = `<div class="empty-panel">${escHtml(err.message)}</div>`; }
 }
 
 async function toggleBlockCurrentChat() {
@@ -943,9 +1184,10 @@ function showModal(id) {
 
 function closeModal() {
   document.getElementById('modalOverlay').style.display = 'none';
-  ['newChatModal','createGroupModal','statusModal','profileModal','statusViewerModal'].forEach(id => {
+  ['newChatModal','createGroupModal','statusModal','profileModal','statusViewerModal','chatSearchModal','chatInfoModal','mediaGalleryModal','editMessageModal'].forEach(id => {
     document.getElementById(id).style.display = 'none';
   });
+  editTargetMsgId = null;
 }
 
 /* ══════════════════════════════════

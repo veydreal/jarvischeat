@@ -128,7 +128,7 @@ io.on('connection', (socket) => {
         }
       }
 
-      const msgObj = { id, chatId, text: cleanText, mediaUrl, mediaType, sender, replyTo, createdAt: now, tempId };
+      const msgObj = { id, chatId, text: cleanText, mediaUrl, mediaType, sender, replyTo, createdAt: now, editedAt: 0, reactions: [], tempId };
 
       // Sohbetteki herkese gönder
       io.to(`chat:${chatId}`).emit('message:new', msgObj);

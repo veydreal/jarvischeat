@@ -23,6 +23,12 @@ db.exec(`
     avatar_color TEXT DEFAULT '#6D5DF6',
     avatar_url TEXT DEFAULT '',
     bio TEXT DEFAULT '',
+    profile_status TEXT DEFAULT '',
+    profile_theme TEXT DEFAULT 'light',
+    profile_wallpaper TEXT DEFAULT 'dots',
+    profile_bubble_style TEXT DEFAULT 'soft',
+    profile_font_scale TEXT DEFAULT 'normal',
+    profile_accent TEXT DEFAULT '#6D5DF6',
     role TEXT DEFAULT 'user',
     status_text TEXT DEFAULT '',
     status_emoji TEXT DEFAULT '',
@@ -66,6 +72,7 @@ db.exec(`
     media_type TEXT,
     reply_to_id TEXT,
     is_deleted INTEGER DEFAULT 0,
+    edited_at INTEGER DEFAULT 0,
     created_at INTEGER DEFAULT 0,
     FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE,
     FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
@@ -97,10 +104,21 @@ db.exec(`
     FOREIGN KEY (blocked_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS message_reactions (
+    message_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    created_at INTEGER DEFAULT 0,
+    PRIMARY KEY (message_id, user_id, emoji),
+    FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_chat_members_user ON chat_members(user_id);
   CREATE INDEX IF NOT EXISTS idx_statuses_user ON statuses(user_id, expires_at);
   CREATE INDEX IF NOT EXISTS idx_blocks_blocker ON blocks(blocker_id);
+  CREATE INDEX IF NOT EXISTS idx_reactions_message ON message_reactions(message_id);
 `);
 
 function ensureColumn(table, column, definition) {
@@ -110,7 +128,14 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('users', 'avatar_url', "TEXT DEFAULT ''");
 ensureColumn('users', 'role', "TEXT DEFAULT 'user'");
+ensureColumn('users', 'profile_status', "TEXT DEFAULT ''");
+ensureColumn('users', 'profile_theme', "TEXT DEFAULT 'light'");
+ensureColumn('users', 'profile_wallpaper', "TEXT DEFAULT 'dots'");
+ensureColumn('users', 'profile_bubble_style', "TEXT DEFAULT 'soft'");
+ensureColumn('users', 'profile_font_scale', "TEXT DEFAULT 'normal'");
+ensureColumn('users', 'profile_accent', "TEXT DEFAULT '#6D5DF6'");
 ensureColumn('chats', 'type', "TEXT DEFAULT 'chat'");
+ensureColumn('messages', 'edited_at', "INTEGER DEFAULT 0");
 
 function ensureAdminAndSystemChannel() {
   const now = Date.now();

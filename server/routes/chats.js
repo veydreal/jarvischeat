@@ -12,6 +12,7 @@ router.get('/', auth, (req, res) => {
       CASE WHEN c.is_group = 0 THEN other.display_name ELSE c.name END AS display_name,
       CASE WHEN c.is_group = 0 THEN other.avatar_color ELSE c.avatar_color END AS display_color,
       CASE WHEN c.is_group = 0 THEN other.avatar_url ELSE '' END AS display_avatar_url,
+      CASE WHEN c.is_group = 0 THEN other.profile_status ELSE '' END AS display_status,
       CASE WHEN c.is_group = 0 THEN other.is_online ELSE 0 END AS is_online,
       CASE WHEN c.is_group = 0 THEN other.last_seen ELSE 0 END AS last_seen,
       CASE WHEN c.is_group = 0 THEN other.id ELSE NULL END AS other_user_id,
@@ -37,7 +38,7 @@ router.get('/:chatId', auth, (req, res) => {
 
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.chatId);
   const members = db.prepare(`
-    SELECT u.id, u.username, u.display_name, u.avatar_color, u.avatar_url, u.bio, u.role AS user_role,
+    SELECT u.id, u.username, u.display_name, u.avatar_color, u.avatar_url, u.bio, u.profile_status, u.role AS user_role,
            u.is_online, u.last_seen, cm.role,
            CASE WHEN b1.blocked_id IS NOT NULL THEN 1 ELSE 0 END AS blocked_by_me,
            CASE WHEN b2.blocker_id IS NOT NULL THEN 1 ELSE 0 END AS has_blocked_me

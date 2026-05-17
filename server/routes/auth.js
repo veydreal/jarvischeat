@@ -15,6 +15,12 @@ function publicUser(user) {
     avatarColor: user.avatar_color,
     avatarUrl: user.avatar_url || '',
     bio: user.bio || '',
+    profileStatus: user.profile_status || '',
+    profileTheme: user.profile_theme || 'light',
+    profileWallpaper: user.profile_wallpaper || 'dots',
+    profileBubbleStyle: user.profile_bubble_style || 'soft',
+    profileFontScale: user.profile_font_scale || 'normal',
+    profileAccent: user.profile_accent || '#6D5DF6',
     role: user.role || 'user'
   };
 }
@@ -77,7 +83,7 @@ router.post('/login', async (req, res) => {
 
 // Mevcut kullanıcı bilgisi
 router.get('/me', require('../middleware/auth'), (req, res) => {
-  const user = db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, role, is_online, last_seen FROM users WHERE id = ?').get(req.userId);
+  const user = db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, profile_status, profile_theme, profile_wallpaper, profile_bubble_style, profile_font_scale, profile_accent, role, is_online, last_seen FROM users WHERE id = ?').get(req.userId);
   if (!user) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
   res.json(user);
 });
@@ -100,17 +106,31 @@ router.get('/search', require('../middleware/auth'), (req, res) => {
 
 // Profil güncelle
 router.put('/profile', require('../middleware/auth'), (req, res) => {
-  const { displayName, bio, avatarUrl, avatarColor } = req.body;
+  const { displayName, bio, avatarUrl, avatarColor, profileStatus, profileTheme, profileWallpaper, profileBubbleStyle, profileFontScale, profileAccent } = req.body;
   const cleanName = String(displayName || '').trim();
   if (!cleanName) return res.status(400).json({ error: 'Görünen ad boş olamaz' });
+  const allowedThemes = new Set(['light', 'dark', 'auto']);
+  const allowedWallpapers = new Set(['dots', 'clean', 'waves', 'grid']);
+  const allowedBubbles = new Set(['soft', 'compact', 'rounded']);
+  const allowedScales = new Set(['small', 'normal', 'large']);
+  const cleanAccent = /^#[0-9a-fA-F]{6}$/.test(String(profileAccent || '')) ? profileAccent : '#6D5DF6';
   db.prepare(`
-    UPDATE users SET display_name = ?, bio = ?, avatar_url = ?, avatar_color = ?
+    UPDATE users SET
+      display_name = ?, bio = ?, avatar_url = ?, avatar_color = ?,
+      profile_status = ?, profile_theme = ?, profile_wallpaper = ?,
+      profile_bubble_style = ?, profile_font_scale = ?, profile_accent = ?
     WHERE id = ?
   `).run(
     cleanName,
-    String(bio || '').trim().slice(0, 220),
+    String(bio || '').trim().slice(0, 360),
     String(avatarUrl || '').trim(),
     String(avatarColor || '#6D5DF6').trim(),
+    String(profileStatus || '').trim().slice(0, 80),
+    allowedThemes.has(profileTheme) ? profileTheme : 'light',
+    allowedWallpapers.has(profileWallpaper) ? profileWallpaper : 'dots',
+    allowedBubbles.has(profileBubbleStyle) ? profileBubbleStyle : 'soft',
+    allowedScales.has(profileFontScale) ? profileFontScale : 'normal',
+    cleanAccent,
     req.userId
   );
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId);
