@@ -61,11 +61,115 @@ function dateLabel(ts) {
 function fullTime(ts) { return new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
 
 let toastTimer;
+let voiceRecognition = null;
+let voiceListening = false;
+let voicePermissionAsked = false;
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function hasSpeechRecognition() {
+  return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+async function ensureAudioPermission() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('Mikrofon izni tarayıcı tarafından desteklenmiyor.');
+  }
+  if (voicePermissionAsked) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(track => track.stop());
+    voicePermissionAsked = true;
+  } catch (err) {
+    throw new Error('Mikrofon izni verilmedi. Tarayıcı ayarlarından mikrofon erişimine izin verin.');
+  }
+}
+
+function updateVoiceButtonState(listening) {
+  const wrapper = document.querySelector('.search-wrap');
+  const btn = document.getElementById('voiceSearchBtn');
+  if (!btn || !wrapper) return;
+  btn.classList.toggle('listening', listening);
+  wrapper.classList.toggle('listening', listening);
+  btn.title = listening ? 'Dinleniyor...' : 'Sesli arama';
+}
+
+function createVoiceRecognition() {
+  if (voiceRecognition) return;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) return;
+  voiceRecognition = new SpeechRecognition();
+  voiceRecognition.lang = 'tr-TR';
+  voiceRecognition.interimResults = false;
+  voiceRecognition.maxAlternatives = 1;
+  voiceRecognition.onstart = () => {
+    voiceListening = true;
+    updateVoiceButtonState(true);
+    showToast('Ses kaydı başlatıldı. Konuşun...');
+  };
+  voiceRecognition.onresult = (event) => {
+    const transcript = String(event.results[0][0].transcript || '').trim();
+    if (transcript) {
+      document.getElementById('searchInput').value = transcript;
+      searchUsers(transcript);
+      showToast('Arama kutusuna dönüştürüldü.');
+    } else {
+      showToast('Ses algılanamadı, lütfen tekrar deneyin.');
+    }
+  };
+  voiceRecognition.onerror = (event) => {
+    const err = event.error || 'bilinmeyen';
+    if (err === 'not-allowed' || err === 'permission-denied') {
+      showToast('Mikrofon izni engellendi. Ayarlardan izin verin.');
+    } else if (err === 'no-speech') {
+      showToast('Konuşma algılanmadı. Lütfen daha net konuşun.');
+    } else {
+      showToast('Sesli aramada hata: ' + err);
+    }
+    stopVoiceSearch();
+  };
+  voiceRecognition.onend = () => {
+    if (voiceListening) stopVoiceSearch();
+  };
+}
+
+function startVoiceSearch() {
+  if (!hasSpeechRecognition()) {
+    showToast('Tarayıcınız sesli aramayı desteklemiyor.');
+    return;
+  }
+  createVoiceRecognition();
+  try {
+    voiceRecognition.start();
+  } catch (err) {
+    showToast('Sesli arama başlatılamadı.');
+    stopVoiceSearch();
+  }
+}
+
+function stopVoiceSearch() {
+  voiceListening = false;
+  updateVoiceButtonState(false);
+  if (voiceRecognition && voiceRecognition.stop) {
+    voiceRecognition.stop();
+  }
+}
+
+async function toggleVoiceSearch() {
+  if (voiceListening) {
+    stopVoiceSearch();
+    return;
+  }
+  try {
+    await ensureAudioPermission();
+    startVoiceSearch();
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 function applyProfilePrefs(user = currentUser) {
@@ -199,6 +303,9 @@ function startApp(user) {
   buildEmojiPicker();
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission().catch(() => {});
+  }
+  if (hasSpeechRecognition()) {
+    createVoiceRecognition();
   }
 }
 

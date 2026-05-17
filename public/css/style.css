@@ -68,9 +68,17 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;overflow:
 /* ── SEARCH ── */
 .search-bar{padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;}
 .search-wrap{position:relative;}
-.search-wrap input{width:100%;padding:8px 12px 8px 34px;border-radius:20px;border:1px solid var(--border);background:var(--input-bg);font-size:13px;font-family:'Nunito',sans-serif;outline:none;color:var(--text1);transition:border .2s;}
+.search-wrap input{width:100%;padding:8px 12px 8px 34px;border-radius:20px;border:1px solid var(--border);background:var(--input-bg);font-size:13px;font-family:'Nunito',sans-serif;outline:none;color:var(--text1);transition:border .2s,box-shadow .2s;padding-right:72px;}
+.search-wrap.listening input{border-color:var(--green);box-shadow:0 0 0 4px rgba(109,93,246,.12);}
 .search-wrap input:focus{border-color:var(--green);background:var(--panel);}
 .search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:15px;height:15px;stroke:var(--text3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.voice-search-btn{position:absolute;top:50%;right:36px;transform:translateY(-50%);width:32px;height:32px;border:none;border-radius:50%;background:var(--input-bg);color:var(--text3);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,color .2s,transform .2s;box-shadow:0 0 0 rgba(109,93,246,0);
+}
+.voice-search-btn:hover{background:rgba(109,93,246,.08);}
+.voice-search-btn.listening{background:var(--green);color:#fff;animation:micPulse 1.2s infinite;}
+.voice-search-btn.listening:hover{background:var(--green-dark);}
+.voice-search-btn .mic-icon{width:18px;height:18px;stroke:currentColor;stroke-width:2;}
+@keyframes micPulse{0%,100%{transform:translateY(-50%) scale(1);}50%{transform:translateY(-50%) scale(1.08);}}
 .search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;padding:2px;}
 .search-clear svg{width:14px;height:14px;stroke:var(--text3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .search-results{background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;max-height:300px;overflow-y:auto;}
